@@ -1,0 +1,61 @@
+#define BLYNK_TEMPLATE_ID "TMPL6CUNJTJYo"
+#define BLYNK_TEMPLATE_NAME "Khí gas"
+#define BLYNK_AUTH_TOKEN "RHbGY6CYSfOcQ8XCicirbNQtBBm1LaHe"
+
+#include <ESP8266WiFi.h>
+#include <BlynkSimpleEsp8266.h>
+
+char ssid[] = "abc";           // WiFi SSID
+char pass[] = "1234567891011"; // WiFi Password
+
+String inputString = "";
+bool stringComplete = false;
+int gasValue = 0;               // Biến lưu giá trị ADC hiện tại
+
+void setup() {
+  Serial.begin(115200);  
+  Blynk.begin(BLYNK_AUTH_TOKEN, ssid, pass);
+}
+
+void loop() {
+  Blynk.run();
+
+  // Nhận dữ liệu từ STM32 qua UART
+  while (Serial.available()) {
+    char c = Serial.read();
+    if (c == '\n') {
+      stringComplete = true;
+    } else {
+      inputString += c;
+    }
+  }
+
+  // Khi nhận đủ 1 dòng dữ liệu thì xử lý
+  if (stringComplete) {
+    processSerialData(inputString);
+    inputString = "";
+    stringComplete = false;
+  }
+}
+
+void processSerialData(String data) {
+  data.trim();
+
+  // Dạng "ADC:xxxx"
+  if (data.startsWith("ADC:")) {
+    gasValue = data.substring(4).toInt();  // Lấy số sau "ADC:"
+    Blynk.virtualWrite(V1, gasValue);      // Gửi lên Gauge/Value Display
+
+    // Nếu vượt ngưỡng -> bật LED V0, ngược lại tắt
+    if (gasValue > 2000) {
+      Blynk.virtualWrite(V0, 255);         // LED sáng
+    } else {
+      Blynk.virtualWrite(V0, 0);           // LED tắt
+    }
+  }
+
+  // Khi STM32 gửi chuỗi "GAS_ALERT"
+  if (data.startsWith("GAS_ALERT")) {
+    Blynk.logEvent("gas_alert", "Cảnh báo: Phát hiện khí gas cao!");
+  }
+}
